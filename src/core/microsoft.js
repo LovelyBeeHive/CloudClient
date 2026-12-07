@@ -5,6 +5,9 @@
 // until it is approved, the Minecraft step answers 403. See README.md.
 const { USER_AGENT } = require('./util');
 
+// CloudClient's own Azure app (a public ID, not a secret). Submitted to Mojang for approval.
+const CLIENT_ID = 'ee58a462-0e05-4325-ab95-2967a72748d0';
+
 const MS_BASE = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
 const SCOPE = 'XboxLive.signin offline_access';
 
@@ -35,12 +38,14 @@ async function postJson(url, data) {
 
 /** Step 1a: ask Microsoft for a code the player types in at microsoft.com/link. */
 async function startDeviceCode(clientId) {
-  if (!clientId) throw new AuthError('Set your Azure client ID in Settings first.', 'NO_CLIENT_ID');
   const { status, body } = await postForm(`${MS_BASE}/devicecode`, { client_id: clientId, scope: SCOPE });
   if (status !== 200) {
     const desc = String(body.error_description || body.error || status);
+    if (/AADSTS70002\b/.test(desc)) {
+      throw new AuthError('CloudClient’s Azure app has “Allow public client flows” turned off. Turn it on under Authentication in the Azure portal.', 'PUBLIC_CLIENT_OFF');
+    }
     if (/AADSTS700016|AADSTS90002/.test(desc) || body.error === 'unauthorized_client') {
-      throw new AuthError('Microsoft doesn’t recognise this client ID. Check the ID in Settings, and that the app allows personal Microsoft accounts and public client flows.', 'BAD_CLIENT_ID');
+      throw new AuthError('Microsoft doesn’t recognise CloudClient’s app ID. Check that the Azure app allows personal Microsoft accounts and public client flows.', 'BAD_CLIENT_ID');
     }
     throw new AuthError(`Microsoft rejected the sign-in request: ${desc.split(/ Trace ID:|\r?\n/)[0]}`, 'BAD_CLIENT_ID');
   }
@@ -120,7 +125,7 @@ async function minecraftFromMicrosoft(msAccessToken) {
   });
   if (mc.status === 403) {
     throw new AuthError(
-      'Mojang has not approved this Azure app for Minecraft yet. Apply at aka.ms/mce-reviewappid.',
+      'CloudClient is still waiting for Mojang to approve Microsoft sign-in. Use an offline account for now.',
       'APP_NOT_APPROVED',
     );
   }
@@ -145,4 +150,4 @@ async function minecraftFromMicrosoft(msAccessToken) {
   };
 }
 
-module.exports = { AuthError, startDeviceCode, pollDeviceCode, refreshMicrosoft, minecraftFromMicrosoft };
+module.exports = { CLIENT_ID, AuthError, startDeviceCode, pollDeviceCode, refreshMicrosoft, minecraftFromMicrosoft };

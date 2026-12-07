@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (method) => (...args) => ipcRenderer.invoke('core:call', method, args);
 const methods = [
   'getSettings', 'setSettings',
-  'getAccounts', 'addOfflineAccount', 'removeAccount', 'selectAccount',
+  'getAccounts', 'addOfflineAccount', 'startMicrosoftLogin', 'finishMicrosoftLogin', 'cancelMicrosoftLogin', 'removeAccount', 'selectAccount',
   'listVersions', 'fabricGameVersions',
   'listInstances', 'getInstance', 'createInstance', 'renameInstance', 'deleteInstance',
   'openInstanceFolder', 'openDataFolder',

@@ -110,9 +110,10 @@ class CloudCore extends EventEmitter {
   /** Start sign-in. Returns the code to show the player; then call finishMicrosoftLogin(). */
   async startMicrosoftLogin() {
     this.cancelMicrosoftLogin();
-    const { azureClientId } = await this.getSettings();
-    const device = await ms.startDeviceCode(azureClientId.trim());
-    this.pendingLogin = { clientId: azureClientId.trim(), device, signal: { cancelled: false } };
+    // A client ID in settings overrides the built-in one (for testing another Azure app).
+    const clientId = (await this.getSettings()).azureClientId?.trim() || ms.CLIENT_ID;
+    const device = await ms.startDeviceCode(clientId);
+    this.pendingLogin = { clientId, device, signal: { cancelled: false } };
     const { user_code, verification_uri, expires_in } = device;
     return { userCode: user_code, verificationUri: verification_uri, expiresIn: expires_in };
   }

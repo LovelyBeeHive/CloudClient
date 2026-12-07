@@ -302,7 +302,7 @@ async function renderHome() {
         <div class="inner">
           <div class="eyebrow">Welcome${acct ? `, ${esc(acct.name)}` : ''}</div>
           <h1>Your Minecraft, your way.</h1>
-          <p class="sub">${acct ? 'Create an instance to pick a version, add mods, and play.' : 'Add a player name to start playing.'}</p>
+          <p class="sub">${acct ? 'Create an instance to pick a version, add mods, and play.' : 'Sign in with Microsoft or pick a player name to start playing.'}</p>
           <div class="actions">
             ${acct ? `<button class="btn big primary" data-action="new-instance">${icon('plus')} Create instance</button>` : `<button class="btn big primary" data-action="add-account">${icon('user')} Add account</button>`}
             <button class="btn big glass" data-nav="discover">${icon('compass')} Discover mods</button>
@@ -1008,7 +1008,69 @@ function closeModal() {
 
 function openAddAccount() {
   closePopover();
-  openOfflineAccount();
+  openModal(
+    `<div class="banner">${sceneImg('add-account-banner')}</div>
+     <div class="head" style="padding-top:0;margin-top:-14px;position:relative"><h2>Add a player</h2><button class="btn icon" data-action="close-modal">${icon('x')}</button></div>
+     <div class="form" style="gap:10px">
+       <button class="choice" data-action="ms-login">
+         <div class="ico">${MS_LOGO}</div>
+         <div><div class="title">Microsoft account</div><div class="sub">For players who own Minecraft. Your real skin and online servers.</div></div>
+         <span class="arrow">${icon('chevron')}</span></button>
+       <button class="choice" data-action="offline-account">
+         <div class="ico"><img class="pixel" src="${Pixels.face('Steve')}" alt="" style="width:100%;height:100%"></div>
+         <div><div class="title">Offline account</div><div class="sub">Any name. Singleplayer and offline-mode servers.</div></div>
+         <span class="arrow">${icon('chevron')}</span></button>
+     </div>`,
+  );
+}
+
+async function openMicrosoftLogin() {
+  let closed = false;
+  openModal(
+    `<div class="head"><h2>${MS_LOGO} Sign in with Microsoft</h2><button class="btn icon" data-action="close-modal">${icon('x')}</button></div>
+     <div class="device-code" id="ms-body"><div class="waiting"><div class="spinner"></div> Getting a sign-in code…</div></div>
+     <div class="foot"><button class="btn" data-action="add-account">Back</button></div>`,
+    null,
+    () => {
+      closed = true;
+      cloud.cancelMicrosoftLogin();
+    },
+  );
+  const showError = (err) => {
+    if (closed) return;
+    $('#ms-body').innerHTML = `<p class="error-text" style="margin:8px 0 14px">${esc(cleanError(err))}</p>
+      <button class="btn primary" data-action="ms-login">${icon('refresh')} Try again</button>`;
+  };
+  let code;
+  try {
+    code = await cloud.startMicrosoftLogin();
+  } catch (err) {
+    return showError(err);
+  }
+  if (closed) return cloud.cancelMicrosoftLogin();
+  $('#ms-body').innerHTML = `
+    <p class="sub">Go to <b>${esc(code.verificationUri.replace(/^https:\/\/(www\.)?/, ''))}</b> and enter this code:</p>
+    <div class="code" id="ms-code">${esc(code.userCode)}</div>
+    <div class="row" style="justify-content:center;gap:10px">
+      <button class="btn" id="ms-copy">${icon('copy')} Copy code</button>
+      <button class="btn primary" data-href="${esc(code.verificationUri)}">${icon('external')} Open sign-in page</button>
+    </div>
+    <div class="waiting"><div class="spinner"></div> Waiting for you to sign in…</div>`;
+  $('#ms-copy').onclick = async () => {
+    await navigator.clipboard.writeText(code.userCode);
+    toast('Code copied', 'success');
+  };
+  try {
+    const accounts = await cloud.finishMicrosoftLogin();
+    if (closed) return;
+    S.accounts = accounts;
+    closeModal();
+    renderShell();
+    render();
+    toast(`Signed in as ${currentAccount()?.name}`, 'success');
+  } catch (err) {
+    showError(err);
+  }
 }
 
 function openOfflineAccount() {
@@ -1021,7 +1083,7 @@ function openOfflineAccount() {
        <div class="hint sub" style="font-size:12.5px">3–16 letters, numbers or _. Works in singleplayer and on servers with online-mode off.</div>
        <div class="error-text" id="acct-err"></div>
      </div>
-     <div class="foot"><button class="btn" data-action="close-modal">Cancel</button><button class="btn primary" id="acct-save">Add account</button></div>`,
+     <div class="foot"><button class="btn" data-action="add-account">Back</button><button class="btn primary" id="acct-save">Add account</button></div>`,
     (m) => {
       const input = $('#acct-name', m);
       input.focus();
@@ -1127,7 +1189,7 @@ function toggleAccounts() {
       .map(
         (a) => `<div class="acct" data-select-account="${esc(a.id)}">
           ${avatar(a, 36)}
-          <div class="name">${esc(a.name)}<div class="kind">Offline</div></div>
+          <div class="name">${esc(a.name)}<div class="kind">${a.type === 'microsoft' ? `${MS_LOGO.replace('class="ms-logo"', 'class="ms-logo" style="width:11px;height:11px;gap:1px"')} Microsoft` : 'Offline'}</div></div>
           ${a.id === S.accounts.selected ? icon('check', 'check') : ''}
           <button class="x" data-remove-account="${esc(a.id)}" title="Remove">${icon('logout')}</button>
         </div>`,
@@ -1259,6 +1321,8 @@ document.addEventListener('click', async (e) => {
     case 'new-instance': return openNewInstance();
     case 'accounts': return S.accounts.accounts.length ? toggleAccounts() : openAddAccount();
     case 'add-account': return openAddAccount();
+    case 'ms-login': return openMicrosoftLogin();
+    case 'offline-account': return openOfflineAccount();
     case 'close-modal': return closeModal();
     case 'more': return searchDiscover(false);
     case 'open-folder': return cloud.openInstanceFolder(S.instanceId);
