@@ -166,7 +166,7 @@ class Minecraft {
   }
 
   /** Build the full java argument list. */
-  buildArguments({ version, classpath, nativesDir, legacyAssetsDir, gameDir, account, accessToken = '0', userType = 'legacy', memory, extraJvm = [] }) {
+  buildArguments({ version, classpath, nativesDir, legacyAssetsDir, gameDir, account, accessToken = '0', userType = 'legacy', memory, extraJvm = [], joinServer = null }) {
     const vars = {
       auth_player_name: account.name,
       auth_uuid: account.uuid.replace(/-/g, ''),
@@ -199,6 +199,15 @@ class Minecraft {
       jvm = ['-Djava.library.path=${natives_directory}', '-cp', '${classpath}'];
       if (osName() === 'osx') jvm.unshift('-XstartOnFirstThread');
       game = (version.minecraftArguments || '').split(' ').filter(Boolean);
+    }
+
+    if (joinServer) {
+      // 1.20+ has Quick Play; older versions take --server/--port.
+      if (JSON.stringify(version.arguments?.game || []).includes('quickPlayMultiplayer')) {
+        game.push('--quickPlayMultiplayer', `${joinServer.host}:${joinServer.port}`);
+      } else {
+        game.push('--server', joinServer.host, '--port', String(joinServer.port));
+      }
     }
 
     const fill = (arg) => arg.replace(/\$\{(\w+)\}/g, (m, key) => (key in vars ? vars[key] : m));

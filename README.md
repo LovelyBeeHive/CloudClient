@@ -4,9 +4,9 @@
 
 **A clean, fast Minecraft: Java Edition launcher for Windows and macOS.**
 
-Separate instances, one-click mods, resource packs and shaders from Modrinth, and Java handled for you.
+Separate instances, one-click mods, resource packs and shaders from Modrinth, your own skin, partner servers, and Java handled for you.
 
-![CloudClient instance page](docs/screenshots/content.png)
+![CloudClient home](docs/screenshots/home.png)
 
 </div>
 
@@ -15,6 +15,8 @@ Separate instances, one-click mods, resource packs and shaders from Modrinth, an
 - **Instances.** Each one is its own Minecraft install with its own version, mods, packs and worlds. Vanilla (any version, including snapshots) and Fabric.
 - **Mods, resource packs and shaders** from [Modrinth], installed in one click. Required dependencies come along automatically, and picking a shader also installs Iris.
 - **Boost FPS in one click.** Installs Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast and ModernFix (whichever are out for your version). Every game also launches with tuned Java settings that cut down on stutter.
+- **Your character in 3D.** Upload a skin, or copy any player's skin by name, and pick Classic or Slim arms. On Fabric instances CloudClient adds CustomSkinLoader so you see your skin in-game too.
+- **Servers with live status.** Player counts, ping and version for every server, and **Play** launches the game straight into it. Our partner server, **SoulzySMP**, is always at the top.
 - **One page per instance** with Content, Files, Worlds and Logs tabs.
 - **Updates in one click.** CloudClient recognises every file, including ones you drop in yourself, and shows when a newer version is out.
 - **Turn things on and off** without deleting them, or select several and update, disable or remove them together.
@@ -25,8 +27,10 @@ Separate instances, one-click mods, resource packs and shaders from Modrinth, an
 
 ## Screenshots
 
-| Discover | Worlds |
+| Instance | Skin editor |
 |---|---|
+| ![Instance page](docs/screenshots/content.png) | ![Customize skin](docs/screenshots/skin.png) |
+| **Discover** | **Worlds** |
 | ![Discover shaders](docs/screenshots/discover.png) | ![Worlds tab](docs/screenshots/worlds.png) |
 
 ![Content menu](docs/screenshots/menu.png)
@@ -35,6 +39,7 @@ Separate instances, one-click mods, resource packs and shaders from Modrinth, an
 
 - **Offline accounts:** pick any player name. Works in singleplayer and on servers with `online-mode=false`.
 - **Microsoft accounts:** coming soon. CloudClient is waiting for Mojang to approve it for Microsoft sign-in.
+- **Skins** on offline accounts are stored on your computer only.
 
 ## Run it from source
 
@@ -65,7 +70,7 @@ Game data lives in `~/Library/Application Support/CloudClient` on macOS and `%AP
 
 ## Privacy
 
-CloudClient only talks to Mojang (game files), Fabric (mod loader), Modrinth (mods and packs) and, once enabled, Microsoft (sign-in). It has no analytics and no accounts of its own. Sign-in tokens are encrypted with your system keychain and stay on your computer.
+CloudClient only talks to Mojang (game files), Fabric (mod loader), Modrinth (mods and packs), the servers you list (to show their status), GitHub (the partner server list) and, once enabled, Microsoft (sign-in). It has no analytics and no accounts of its own. Sign-in tokens are encrypted with your system keychain and stay on your computer.
 
 ## Credits
 

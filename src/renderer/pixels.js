@@ -170,36 +170,80 @@
     });
   }
 
+  /** Colours and the 8x8 face for a username; the same name always gives the same player. */
+  function looks(name) {
+    const r = rng(`face:${name.toLowerCase()}`);
+    const skins = ['#f1c7a5', '#e0ac85', '#c68c63', '#9c6a45', '#6e4a2f', '#f6d6bd'];
+    const hairs = ['#3b2414', '#5a3a1f', '#1d1d1f', '#c9a24a', '#8b3a1e', '#e6e1d6', '#3e5fa8', '#7d3fa6'];
+    const eyes = ['#3b6fd1', '#3d8b3d', '#6b4426', '#2a2a2a', '#7c4fbf'];
+    const skin = hex(skins[Math.floor(r() * skins.length)]);
+    const hair = hex(hairs[Math.floor(r() * hairs.length)]);
+    const eye = hex(eyes[Math.floor(r() * eyes.length)]);
+    const fringe = 1 + Math.floor(r() * 2);
+    const beard = r() < 0.25;
+    const pixels = [];
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        let c = skin;
+        if (y < fringe || (y < fringe + 2 && (x === 0 || x === 7))) c = hair;
+        if (beard && y >= 6) c = hair;
+        pixels.push([x, y, shade(c, (r() - 0.5) * 14)]);
+      }
+    }
+    pixels.push([1, 4, [255, 255, 255]], [2, 4, eye], [5, 4, eye], [6, 4, [255, 255, 255]], [3, 6, shade(skin, -45)], [4, 6, shade(skin, -45)]);
+    const outfit = rng(`outfit:${name.toLowerCase()}`);
+    const shirts = ['#3d7be0', '#d94f4f', '#3fa65a', '#e0a83d', '#8a56d6', '#2fb3b3', '#e07a3d', '#5b6b80'];
+    const pants = ['#2f3b66', '#3a3a3f', '#4a3424', '#264d3a', '#5c5f66'];
+    return {
+      skin, hair, pixels,
+      shirt: hex(shirts[Math.floor(outfit() * shirts.length)]),
+      pants: hex(pants[Math.floor(outfit() * pants.length)]),
+      shoes: [58, 58, 62],
+    };
+  }
+
   /** An 8x8 player face generated from a username (for offline accounts). */
   function face(name) {
     return memo(`face:${name}`, () => {
-      const r = rng(`face:${name.toLowerCase()}`);
-      const skins = ['#f1c7a5', '#e0ac85', '#c68c63', '#9c6a45', '#6e4a2f', '#f6d6bd'];
-      const hairs = ['#3b2414', '#5a3a1f', '#1d1d1f', '#c9a24a', '#8b3a1e', '#e6e1d6', '#3e5fa8', '#7d3fa6'];
-      const eyes = ['#3b6fd1', '#3d8b3d', '#6b4426', '#2a2a2a', '#7c4fbf'];
-      const skin = hex(skins[Math.floor(r() * skins.length)]);
-      const hair = hex(hairs[Math.floor(r() * hairs.length)]);
-      const eye = hex(eyes[Math.floor(r() * eyes.length)]);
-      const fringe = 1 + Math.floor(r() * 2);
-      const beard = r() < 0.25;
       const { put, done } = canvas(8, 8);
-      for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
-          let c = skin;
-          if (y < fringe || (y < fringe + 2 && (x === 0 || x === 7))) c = hair;
-          if (beard && y >= 6) c = hair;
-          put(x, y, shade(c, (r() - 0.5) * 14));
-        }
-      }
-      put(1, 4, [255, 255, 255]);
-      put(2, 4, eye);
-      put(5, 4, eye);
-      put(6, 4, [255, 255, 255]);
-      put(3, 6, shade(skin, -45));
-      put(4, 6, shade(skin, -45));
+      for (const [x, y, c] of looks(name).pixels) put(x, y, c);
       return done();
     });
   }
 
-  window.Pixels = { scene, block, face, themeFor, THEMES: THEME_NAMES };
+  /** A full 64x64 skin to show for players who haven't picked one. */
+  function skin(name) {
+    return memo(`skin:${name}`, () => {
+      const L = looks(name);
+      const r = rng(`skin:${name.toLowerCase()}`);
+      const { put, done } = canvas(64, 64);
+      const fill = (x0, y0, w, h, color, noise = 10) => {
+        for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) put(x, y, shade(color, (r() - 0.5) * noise));
+      };
+      // Box layout: [u, v, width, height, depth]
+      const box = (u, v, w, h, d, color) => fill(u, v, 2 * (w + d), h + d, color);
+      box(0, 0, 8, 8, 8, L.skin); // head
+      fill(8, 0, 8, 8, L.hair); // top of head
+      fill(24, 8, 8, 8, L.hair); // back of head
+      fill(0, 8, 8, 3, L.hair);
+      fill(16, 8, 8, 3, L.hair); // sides
+      for (const [x, y, c] of L.pixels) put(8 + x, 8 + y, c); // face
+      box(16, 16, 8, 12, 4, L.shirt); // body
+      box(40, 16, 4, 12, 4, L.skin); // right arm
+      box(32, 48, 4, 12, 4, L.skin);
+      fill(40, 20, 16, 4, L.shirt); // sleeves
+      fill(32, 52, 16, 4, L.shirt);
+      fill(44, 16, 4, 4, L.shirt);
+      fill(36, 48, 4, 4, L.shirt);
+      box(0, 16, 4, 12, 4, L.pants); // legs
+      box(16, 48, 4, 12, 4, L.pants);
+      fill(0, 29, 16, 3, L.shoes);
+      fill(16, 61, 16, 3, L.shoes);
+      fill(8, 16, 4, 4, L.shoes);
+      fill(24, 48, 4, 4, L.shoes);
+      return done();
+    });
+  }
+
+  window.Pixels = { scene, block, face, skin, themeFor, THEMES: THEME_NAMES };
 })();

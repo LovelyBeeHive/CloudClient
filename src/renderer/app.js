@@ -81,11 +81,11 @@ const cleanError = (err) => String(err?.message || err).replace(/^Error invoking
 const blockIcon = (inst, size) => `<div class="block-icon" ${size ? `style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.22)}px"` : ''}><img src="${Pixels.block(inst.id)}" alt=""></div>`;
 const sceneImg = (seed, cls = '') => `<img class="${cls}" src="${Pixels.scene(seed)}" alt="">`;
 
-/** Player head: real skin for Microsoft accounts, generated face for offline ones. */
+/** Player head from the account's skin, or a generated face when it has none. */
 function avatar(acct, size = 36) {
   const r = Math.round(size * 0.28);
   if (!acct) return `<div class="avatar" style="width:${size}px;height:${size}px;border-radius:${r}px">${icon('user').replace('<svg', `<svg style="width:${size * 0.5}px;height:${size * 0.5}px"`)}</div>`;
-  if (acct.type === 'microsoft' && acct.skinUrl) {
+  if (acct.skinUrl) {
     const u = esc(acct.skinUrl);
     const bg = `url('${u}') ${-5 * size}px ${-size}px / ${8 * size}px auto, url('${u}') ${-size}px ${-size}px / ${8 * size}px auto`;
     return `<div class="avatar skin-face" style="width:${size}px;height:${size}px;border-radius:${r}px;background:${bg}"></div>`;
@@ -150,6 +150,8 @@ const S = {
   logs: {}, // instanceId -> string[]
   content: null,
   filesPath: '',
+  servers: null, // { partners, mine }
+  pings: {}, // address -> { at, result | error }
   discover: { type: 'mod', query: '', target: null, categories: new Set(), sort: 'relevance', hits: [], total: 0, offset: 0, loading: false, installing: new Set(), installed: new Set() },
 };
 
@@ -263,14 +265,14 @@ function playButton(inst, big = true) {
   return `<button class="${cls} primary" data-play="${esc(inst.id)}">${icon('play')} Play</button>`;
 }
 
-async function play(id) {
+async function play(id, options) {
   if (!currentAccount()) {
     toast('Add an account first, then press Play again.');
     return openAddAccount();
   }
   S.activity[id] = { state: 'installing', stage: 'Preparing', done: 0, total: 0 };
   render();
-  await safe(() => cloud.launch(id));
+  await safe(() => cloud.launch(id, options));
 }
 
 function instCard(inst) {
@@ -310,7 +312,10 @@ async function renderHome() {
         </div></div>`;
 
   $('#content').innerHTML = `
-    ${hero}
+    <div class="home-top">${hero}${characterCard(acct)}</div>
+    <div class="section-head"><div><h2>Servers</h2><p class="sub">Partner servers and your favourites. Press Play to jump straight in.</p></div>
+      <button class="link" data-action="add-server">${icon('plus')} Add server</button></div>
+    <div class="server-list" id="home-servers">${S.servers ? serverListHtml() : '<div class="skeleton" style="height:84px"></div>'.repeat(2)}</div>
     ${
       S.instances.length
         ? `<div class="section-head"><div><h2>Your instances</h2><p class="sub">${S.instances.length} installed</p></div><button class="link" data-nav="library">View library ›</button></div>
@@ -321,6 +326,8 @@ async function renderHome() {
     <div class="section-head"><div><h2>Popular on Modrinth</h2><p class="sub">The most downloaded Fabric mods</p></div><button class="link" data-nav="discover">Browse all ›</button></div>
     <div class="mod-tiles" id="home-mods">${'<div class="skeleton" style="height:82px"></div>'.repeat(6)}</div>`;
 
+  mountCharacter($('#char-model'), acct);
+  loadServers();
   const res = await cloud.searchProjects({ query: '', projectType: 'mod', sort: 'downloads' }).catch(() => null);
   const box = $('#home-mods');
   if (!box || S.page !== 'home') return;
@@ -335,6 +342,260 @@ async function renderHome() {
         )
         .join('')
     : '<div class="sub">Couldn’t reach Modrinth. Check your internet connection.</div>';
+}
+
+
+// ---------------------------------------------------------------- character & skins
+const skinOf = (acct) => acct?.skinUrl || Pixels.skin(acct?.name || 'Steve');
+const SKIN_EDIT_URL = 'https://www.minecraft.net/msaprofile/mygames/editskin';
+
+function characterCard(acct) {
+  const kind = !acct ? '' : acct.type === 'microsoft' ? 'Microsoft account' : acct.skin ? `Offline · skin from ${esc(acct.skin.source)}` : 'Offline · default look';
+  const button = !acct
+    ? `<button class="btn primary" data-action="add-account">${icon('user')} Add account</button>`
+    : acct.type === 'microsoft'
+      ? `<button class="btn" data-href="${SKIN_EDIT_URL}">${icon('external')} Change skin on minecraft.net</button>`
+      : `<button class="btn primary" data-action="edit-skin">${icon('palette')} Customize skin</button>`;
+  return `<div class="card char-card">
+    <div class="char-head"><div class="eyebrow">Your character</div><div class="char-name">${acct ? esc(acct.name) : 'No player yet'}</div><div class="sub">${kind}</div></div>
+    <div class="char-stage" id="char-model" title="Drag to turn"></div>
+    ${button}
+  </div>`;
+}
+
+/** Draw a spinning 3D player into `el`. */
+async function mountCharacter(el, acct, scale = 6) {
+  if (!el) return;
+  const url = skinOf(acct);
+  const legacy = await SkinModel.isLegacy(url);
+  if (!el.isConnected) return;
+  el.innerHTML = SkinModel.html(url, { slim: acct?.skinModel === 'slim', legacy, scale });
+  SkinModel.mount(el.firstElementChild);
+}
+
+function refreshAvatar() {
+  const acct = currentAccount();
+  const btn = $('.avatar-btn');
+  if (btn) btn.innerHTML = avatar(acct, 42);
+}
+
+async function openSkinEditor() {
+  const acct = currentAccount();
+  if (!acct) return openAddAccount();
+  if (acct.type === 'microsoft') return cloud.openExternal(SKIN_EDIT_URL);
+  const settings = (await safe(() => cloud.getSettings())) || {};
+  let model = acct.skinModel || 'classic';
+
+  openModal(
+    `<div class="head"><h2>${icon('palette')} Customize skin</h2><button class="btn icon" data-action="close-modal">${icon('x')}</button></div>
+     <div class="skin-editor">
+       <div class="skin-preview"><div id="se-model"></div><div class="sub" id="se-source"></div></div>
+       <div class="form" style="gap:18px;padding:0">
+         <div class="field"><label>Upload a skin</label>
+           <button class="btn" id="se-upload" style="width:100%">${icon('upload')} Choose a PNG file…</button>
+           <div class="hint">A 64×64 Minecraft skin, like the ones from NameMC or The Skindex.</div></div>
+         <div class="field"><label>Copy a player's skin</label>
+           <div class="row" style="gap:8px"><input class="input" id="se-player" maxlength="16" placeholder="Player name, e.g. Dream" style="flex:1">
+             <button class="btn" id="se-copy">${icon('download')} Use</button></div></div>
+         <div class="field"><label>Arm style</label>
+           <div class="seg" id="se-model-seg"><button data-m="classic">Classic (4px)</button><button data-m="slim">Slim (3px)</button></div></div>
+         <div class="field"><div class="row" style="justify-content:space-between;gap:16px">
+           <div><label style="margin:0">Show it in-game</label>
+             <div class="hint">On Fabric instances, CloudClient adds the CustomSkinLoader mod so you see your skin in the game. Other players only see it if they use the same mod.</div></div>
+           <button class="switch ${settings.inGameSkins !== false ? 'on' : ''}" id="se-ingame" title="Show skin in-game"></button></div></div>
+         <div class="error-text" id="se-err"></div>
+       </div>
+     </div>
+     <div class="foot"><button class="btn danger" id="se-reset">${icon('refresh')} Reset to default</button><div class="grow"></div><button class="btn primary" data-action="close-modal">Done</button></div>`,
+    (m) => {
+      const err = (e) => ($('#se-err', m).textContent = e ? cleanError(e) : '');
+      const update = () => {
+        const a = currentAccount();
+        model = a.skinModel || model;
+        $('#se-source', m).textContent = a.skin ? `Skin from ${a.skin.source}` : 'Default look (made from your name)';
+        $('#se-reset', m).disabled = !a.skin;
+        m.querySelectorAll('#se-model-seg button').forEach((b) => b.classList.toggle('active', b.dataset.m === model));
+        mountCharacter($('#se-model', m), a, 8);
+        refreshAvatar();
+        if (S.page === 'home') {
+          const card = $('.char-card');
+          if (card) card.outerHTML = characterCard(a);
+          mountCharacter($('#char-model'), a);
+        }
+      };
+      const run = async (btn, fn) => {
+        err();
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<div class="spinner"></div>';
+        try {
+          const res = await fn();
+          if (res) S.accounts = res;
+          update();
+          return !!res;
+        } catch (e) {
+          err(e);
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = old;
+        }
+      };
+      $('#se-upload', m).onclick = (e) => run(e.currentTarget, () => cloud.pickSkinFile(acct.id, model));
+      const copy = async () => {
+        const name = $('#se-player', m).value.trim();
+        if (!name) return $('#se-player', m).focus();
+        if (await run($('#se-copy', m), () => cloud.setSkinFromUsername(acct.id, name))) toast(`Now wearing ${name}'s skin`, 'success');
+      };
+      $('#se-copy', m).onclick = copy;
+      $('#se-player', m).addEventListener('keydown', (e) => e.key === 'Enter' && copy());
+      $('#se-model-seg', m).onclick = (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        model = b.dataset.m;
+        if (currentAccount().skin) run(b, () => cloud.setSkinModel(acct.id, model));
+        else update();
+      };
+      $('#se-ingame', m).onclick = async (e) => {
+        const on = e.currentTarget.classList.toggle('on');
+        await safe(() => cloud.setSettings({ inGameSkins: on }));
+      };
+      $('#se-reset', m).onclick = (e) => run(e.currentTarget, () => cloud.resetSkin(acct.id));
+      update();
+    },
+  );
+}
+
+// ---------------------------------------------------------------- servers
+const allServers = () => (S.servers ? [...S.servers.partners, ...S.servers.mine.filter((s) => !S.servers.partners.some((p) => p.address.toLowerCase() === s.address.toLowerCase()))] : []);
+const findServer = (address) => allServers().find((s) => s.address === address);
+
+async function loadServers() {
+  const res = await safe(() => cloud.listServers());
+  if (res) S.servers = res;
+  renderServers();
+  pingAll();
+}
+
+function pingAll(force = false) {
+  for (const s of allServers()) {
+    const p = S.pings[s.address];
+    if (!force && p && (p.pending || Date.now() - p.at < 60_000)) continue;
+    S.pings[s.address] = { ...p, pending: true };
+    cloud
+      .pingServer(s.address)
+      .then((result) => (S.pings[s.address] = { at: Date.now(), result }))
+      .catch((e) => (S.pings[s.address] = { at: Date.now(), error: cleanError(e) }))
+      .finally(() => renderServers());
+  }
+}
+
+function renderServers() {
+  const box = $('#home-servers');
+  if (box && S.servers) box.innerHTML = serverListHtml();
+}
+
+function serverCard(s) {
+  const p = S.pings[s.address];
+  const r = p?.result;
+  const online = r?.online !== false && r;
+  const status = !p || (p.pending && !r && !p.error)
+    ? '<span class="srv-status"><div class="spinner"></div> Checking…</span>'
+    : online
+      ? `<span class="srv-status on"><span class="dot"></span>${compact(r.players?.online ?? 0)} / ${compact(r.players?.max ?? 0)} online</span><span class="srv-ping">${r.ping} ms</span>`
+      : '<span class="srv-status off"><span class="dot"></span>Offline</span>';
+  const fav = r?.favicon ? `<img class="pixel" src="${esc(r.favicon)}" alt="">` : `<img class="pixel" src="${Pixels.block(s.address)}" alt="">`;
+  const motd = r?.motd ? esc(r.motd.split('\n').map((l) => l.trim()).filter(Boolean).join(' · ')) : esc(s.description || s.address);
+  return `<div class="card server-card ${s.partner ? 'partner' : ''}">
+    <div class="srv-icon">${fav}</div>
+    <div class="srv-meta">
+      <div class="srv-name">${esc(s.name)}${s.partner ? `<span class="tag partner-tag">${icon('sparkle')} Partner</span>` : ''}</div>
+      <div class="srv-motd">${motd}</div>
+      <div class="srv-line">${status}${r?.version ? `<span class="srv-version">${esc(r.version)}</span>` : ''}</div>
+    </div>
+    <button class="btn primary" data-join="${esc(s.address)}">${icon('play')} Play</button>
+    <button class="btn icon ghost" data-menu="server" data-address="${esc(s.address)}" title="More">${icon('more')}</button>
+  </div>`;
+}
+
+function serverListHtml() {
+  const list = allServers();
+  if (!list.length) {
+    return `<div class="card server-empty">${icon('globe')}<div><div style="font-weight:650">No servers yet</div>
+      <div class="sub">Add the servers you play on and join them with one click.</div></div>
+      <button class="btn" data-action="add-server">${icon('plus')} Add server</button></div>`;
+  }
+  return list.map(serverCard).join('');
+}
+
+function openAddServer() {
+  openModal(
+    `<div class="head"><h2>${icon('globe')} Add a server</h2><button class="btn icon" data-action="close-modal">${icon('x')}</button></div>
+     <div class="form">
+       <div class="field"><label>Address</label><input class="input" id="srv-addr" placeholder="play.example.net"></div>
+       <div class="field"><label>Name <span class="sub" style="font-weight:400">(optional)</span></label><input class="input" id="srv-name" maxlength="40" placeholder="My server"></div>
+       <div class="error-text" id="srv-err"></div>
+     </div>
+     <div class="foot"><button class="btn" data-action="close-modal">Cancel</button><button class="btn primary" id="srv-save">${icon('plus')} Add server</button></div>`,
+    (m) => {
+      $('#srv-addr', m).focus();
+      const save = async () => {
+        try {
+          S.servers = await cloud.addServer({ name: $('#srv-name', m).value, address: $('#srv-addr', m).value });
+          closeModal();
+          renderServers();
+          pingAll();
+          toast('Server added', 'success');
+        } catch (e) {
+          $('#srv-err', m).textContent = cleanError(e);
+        }
+      };
+      $('#srv-save', m).onclick = save;
+      m.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (e) => e.key === 'Enter' && save()));
+    },
+  );
+}
+
+/** Pick an instance and launch it straight into a server. */
+function joinServer(address) {
+  const server = findServer(address) || { name: address, address };
+  if (!currentAccount()) {
+    toast('Add an account first, then press Play again.');
+    return openAddAccount();
+  }
+  if (!S.instances.length) {
+    toast('Create an instance first, then press Play on the server.');
+    return openNewInstance();
+  }
+  const version = S.pings[address]?.result?.version || '';
+  const go = (id) => {
+    closeModal();
+    toast(`Starting ${getInst(id)?.name} and joining ${server.name}…`);
+    play(id, { server: address });
+  };
+  if (S.instances.length === 1) return go(S.instances[0].id);
+  // Put instances whose version appears in the server's version text first.
+  const matches = (i) => {
+    const mm = i.gameVersion.split('.').slice(0, 2).join('.').replace(/\./g, '\\.');
+    return !!version && new RegExp(`(^|[^\\d.])${mm}(\\.\\d+)?(?![\\d])`).test(version);
+  };
+  const list = [...S.instances].sort((a, b) => matches(b) - matches(a));
+  openModal(
+    `<div class="head"><h2>Join ${esc(server.name)}</h2><button class="btn icon" data-action="close-modal">${icon('x')}</button></div>
+     <div class="form" style="gap:8px">
+       <div class="sub" style="margin-bottom:6px">${version ? `Server version: <b>${esc(version)}</b>.<br>` : ''}Which instance do you want to play with?</div>
+       ${list
+         .map(
+           (i) => `<button class="choice" data-join-with="${esc(i.id)}">${blockIcon(i, 44)}
+             <div><div class="title">${esc(i.name)}</div><div class="sub">${loaderText(i)}${matches(i) ? ' · <span style="color:var(--green)">Matches the server</span>' : ''}</div></div>
+             <span class="arrow">${icon('play')}</span></button>`,
+         )
+         .join('')}
+     </div>`,
+    (m) => m.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-join-with]');
+      if (b) go(b.dataset.joinWith);
+    }),
+  );
 }
 
 // ---------------------------------------------------------------- library
@@ -1248,7 +1509,7 @@ document.addEventListener('click', async (e) => {
   if (!e.target.closest('.menu')) closeMenu();
   if (!e.target.closest('.popover, .avatar-btn')) closePopover();
   if (e.target.closest('label.cbox')) return; // checkboxes are handled by 'change'
-  const t = e.target.closest('button, [data-open], [data-nav], [data-project], [data-modrinth], [data-select-account], [data-action], [data-href], [data-fpath]');
+  const t = e.target.closest('button, [data-open], [data-nav], [data-project], [data-modrinth], [data-select-account], [data-action], [data-join], [data-href], [data-fpath]');
   if (!t) return;
   const ds = t.dataset;
 
@@ -1309,6 +1570,22 @@ document.addEventListener('click', async (e) => {
       { label: 'Remove', icon: 'trash', danger: true, run: () => confirm(`Remove ${item.title}? It will be moved to the Trash.`) && contentAction('remove', [item.id]) },
     ]);
   }
+  if (ds.join) return joinServer(ds.join);
+  if (ds.menu === 'server') {
+    e.stopPropagation();
+    const s = findServer(ds.address);
+    if (!s) return;
+    return openMenu(t, [
+      { label: 'Copy address', icon: 'copy', run: async () => (await navigator.clipboard.writeText(s.address), toast('Address copied', 'success')) },
+      { label: 'Refresh status', icon: 'refresh', run: () => (delete S.pings[s.address], renderServers(), pingAll()) },
+      ...(s.partner
+        ? []
+        : ['-', { label: 'Remove server', icon: 'trash', danger: true, run: async () => {
+            const res = await safe(() => cloud.removeServer(s.address));
+            if (res) (S.servers = res), renderServers();
+          } }]),
+    ]);
+  }
   if (ds.menu === 'instance') {
     e.stopPropagation();
     const inst = getInst(S.instanceId);
@@ -1354,6 +1631,8 @@ document.addEventListener('click', async (e) => {
     case 'ms-login': return openMicrosoftLogin();
     case 'offline-account': return openOfflineAccount();
     case 'close-modal': return closeModal();
+    case 'edit-skin': return openSkinEditor();
+    case 'add-server': return openAddServer();
     case 'more': return searchDiscover(false);
     case 'open-folder': return cloud.openInstanceFolder(S.instanceId);
     case 'open-subfolder': return cloud.openSubfolder(S.instanceId, S.filesPath || '');

@@ -18,8 +18,11 @@ const { searchProjects, installProject } = require('./modrinth');
 const ms = require('./microsoft');
 const content = require('./content');
 const { listWorlds } = require('./worlds');
+const skins = require('./skins');
+const servers = require('./servers');
 
-const DEFAULT_SETTINGS = { minMemory: 512, maxMemory: 4096, javaPath: '', azureClientId: '', optimizeJava: true };
+const DEFAULT_SETTINGS = { minMemory: 512, maxMemory: 4096, javaPath: '', azureClientId: '', optimizeJava: true, inGameSkins: true, servers: [] };
+const CUSTOM_SKIN_LOADER = 'customskinloader';
 
 // "Boost FPS": well-known Fabric performance mods. Ones not out yet for a version are skipped.
 const PERFORMANCE_MODS = [
@@ -42,6 +45,20 @@ const OPTIMIZED_JVM_FLAGS = [
   '-XX:G1HeapRegionSize=32M',
 ];
 const MAX_LOG_LINES = 5000;
+
+/**
+ * A brand-new game shows an accessibility "Welcome" screen first, and while it is up
+ * Quick Play never connects. Turn it off so "Play" on a server goes straight in.
+ */
+async function skipWelcomeScreen(gameDir) {
+  const file = path.join(gameDir, 'options.txt');
+  const text = await fsp.readFile(file, 'utf8').catch(() => '');
+  if (/^onboardAccessibility:false$/m.test(text)) return;
+  const next = /^onboardAccessibility:/m.test(text)
+    ? text.replace(/^onboardAccessibility:.*$/m, 'onboardAccessibility:false')
+    : `${text}${text && !text.endsWith('\n') ? '\n' : ''}onboardAccessibility:false\n`;
+  await fsp.writeFile(file, next);
+}
 
 class CloudCore extends EventEmitter {
   /**
@@ -83,11 +100,15 @@ class CloudCore extends EventEmitter {
     return readJson(path.join(this.dataDir, 'accounts.json'), { accounts: [], selected: null });
   }
 
-  publicAccounts(data) {
-    return {
-      selected: data.selected,
-      accounts: data.accounts.map(({ secrets, ...a }) => a),
-    };
+  async publicAccounts(data) {
+    const accounts = [];
+    for (const { secrets, ...a } of data.accounts) {
+      // Offline players with a custom skin get it as a data URL, so the UI can draw it.
+      if (a.type === 'offline' && a.skin) a.skinUrl = await skins.readSkinDataUrl(this.dataDir, a.id);
+      a.skinModel = a.skin?.model || a.skinModel || 'classic';
+      accounts.push(a);
+    }
+    return { selected: data.selected, accounts };
   }
 
   async getAccounts() {
@@ -97,6 +118,101 @@ class CloudCore extends EventEmitter {
   async saveAccounts(data) {
     await writeJson(path.join(this.dataDir, 'accounts.json'), data);
     return this.publicAccounts(data);
+  }
+
+  // ---------- skins (offline accounts) ----------
+  async offlineAccount(data, id) {
+    const account = data.accounts.find((a) => a.id === id);
+    if (!account) throw new Error('That account no longer exists.');
+    if (account.type !== 'offline') throw new Error('Microsoft accounts change their skin on minecraft.net.');
+    return account;
+  }
+
+  async setSkinFromFile(accountId, file, model = 'classic') {
+    const data = await this.loadAccounts();
+    const account = await this.offlineAccount(data, accountId);
+    await skins.saveSkin(this.dataDir, account.id, await fsp.readFile(file));
+    account.skin = { model, source: path.basename(file) };
+    return this.saveAccounts(data);
+  }
+
+  async setSkinFromUsername(accountId, name) {
+    const data = await this.loadAccounts();
+    const account = await this.offlineAccount(data, accountId);
+    const { png, model, from } = await skins.skinFromUsername(name);
+    await skins.saveSkin(this.dataDir, account.id, png);
+    account.skin = { model, source: from };
+    return this.saveAccounts(data);
+  }
+
+  async setSkinModel(accountId, model) {
+    const data = await this.loadAccounts();
+    const account = await this.offlineAccount(data, accountId);
+    if (!account.skin) throw new Error('Pick a skin first.');
+    account.skin.model = model === 'slim' ? 'slim' : 'classic';
+    return this.saveAccounts(data);
+  }
+
+  async resetSkin(accountId) {
+    const data = await this.loadAccounts();
+    const account = await this.offlineAccount(data, accountId);
+    delete account.skin;
+    await fsp.rm(skins.skinFile(this.dataDir, account.id), { force: true });
+    return this.saveAccounts(data);
+  }
+
+  /** Put (or clear) an offline player's skin where CustomSkinLoader looks, installing the mod if needed. */
+  async prepareInGameSkin(instanceId, meta, account, settings) {
+    if (account.type !== 'offline' || meta.loader !== 'fabric') return;
+    const gameDir = this.instanceDir(instanceId);
+    const target = path.join(gameDir, 'CustomSkinLoader', 'LocalSkin', 'skins', `${account.name}.png`);
+    if (!account.skin || !settings.inGameSkins) {
+      await fsp.rm(target, { force: true });
+      return;
+    }
+    await fsp.mkdir(path.dirname(target), { recursive: true });
+    await fsp.copyFile(skins.skinFile(this.dataDir, account.id), target);
+    const mods = await fsp.readdir(path.join(gameDir, 'mods')).catch(() => []);
+    if (mods.some((f) => /customskinloader/i.test(f))) return;
+    try {
+      const cache = await this.contentCache(instanceId);
+      await installProject(path.join(gameDir, 'mods'), CUSTOM_SKIN_LOADER, { gameVersion: meta.gameVersion, loaders: ['fabric'], installed: new Set(), cache });
+      await this.saveContentCache(instanceId, cache);
+      this.log(instanceId, '[CloudClient] Added CustomSkinLoader so your skin shows in-game.');
+    } catch (err) {
+      this.log(instanceId, `[CloudClient] Couldn’t add CustomSkinLoader (${err.message}); your skin won’t show in-game.`);
+    }
+  }
+
+  // ---------- servers ----------
+  /** Partner servers (from GitHub) and the player's own saved servers, without status. */
+  async listServers() {
+    const [partners, settings] = await Promise.all([servers.loadPartners(), this.getSettings()]);
+    const clean = (s) => ({ name: String(s.name || s.address), address: String(s.address), description: s.description ? String(s.description) : '' });
+    return {
+      partners: partners.filter((s) => s && s.address).map((s) => ({ ...clean(s), partner: true })),
+      mine: (settings.servers || []).map(clean),
+    };
+  }
+
+  pingServer(address) {
+    return servers.ping(address);
+  }
+
+  async addServer({ name, address }) {
+    address = String(address || '').trim();
+    servers.parseAddress(address); // validates
+    const settings = await this.getSettings();
+    const list = (settings.servers || []).filter((s) => s.address.toLowerCase() !== address.toLowerCase());
+    list.push({ name: String(name || '').trim() || address, address });
+    await this.setSettings({ servers: list });
+    return this.listServers();
+  }
+
+  async removeServer(address) {
+    const settings = await this.getSettings();
+    await this.setSettings({ servers: (settings.servers || []).filter((s) => s.address !== address) });
+    return this.listServers();
   }
 
   async addOfflineAccount(name) {
@@ -117,6 +233,7 @@ class CloudCore extends EventEmitter {
   async removeAccount(id) {
     const data = await this.loadAccounts();
     data.accounts = data.accounts.filter((a) => a.id !== id);
+    await fsp.rm(skins.skinFile(this.dataDir, id), { force: true });
     if (data.selected === id) data.selected = data.accounts[0]?.id || null;
     return this.saveAccounts(data);
   }
@@ -168,6 +285,7 @@ class CloudCore extends EventEmitter {
       name: mc.name,
       uuid: mc.uuid,
       skinUrl: mc.skinUrl,
+      skinModel: mc.skinModel,
       secrets: this.protect(
         JSON.stringify({ refreshToken, clientId, mcToken: mc.mcToken, mcTokenExpiresAt: mc.mcTokenExpiresAt }),
       ),
@@ -292,7 +410,8 @@ class CloudCore extends EventEmitter {
     this.emit('log', { instanceId, line });
   }
 
-  async launch(instanceId) {
+  /** Start the game. `options.server` ("host" or "host:port") joins that server once it has loaded. */
+  async launch(instanceId, options = {}) {
     if (this.processes.has(instanceId) || this.busy.has(instanceId)) return;
     this.busy.add(instanceId);
     this.logs.set(instanceId, []);
@@ -311,7 +430,10 @@ class CloudCore extends EventEmitter {
       const settings = await this.getSettings();
       const gameDir = this.instanceDir(instanceId);
 
+      const joinServer = options.server ? servers.parseAddress(options.server) : null;
       const installed = await this.minecraft.install(meta.launchVersionId, progress);
+      await this.prepareInGameSkin(instanceId, meta, account, settings);
+      if (joinServer) await skipWelcomeScreen(gameDir);
       const javaPath =
         settings.javaPath ||
         (await ensureJava(
@@ -328,6 +450,7 @@ class CloudCore extends EventEmitter {
         userType: auth.userType,
         memory: { min: settings.minMemory, max: settings.maxMemory },
         extraJvm: settings.optimizeJava ? OPTIMIZED_JVM_FLAGS : [],
+        joinServer,
       });
 
       progress('Starting game', 0, 0);

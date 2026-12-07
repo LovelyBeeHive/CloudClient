@@ -147,6 +147,7 @@ async function minecraftFromMicrosoft(msAccessToken) {
     uuid: profile.id.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5'),
     name: profile.name,
     skinUrl: skin?.url?.replace(/^http:/, 'https:') || null,
+    skinModel: skin?.variant === 'SLIM' ? 'slim' : 'classic',
   };
 }
 

@@ -57,6 +57,18 @@ const api = {
   startMicrosoftLogin: () => core.startMicrosoftLogin(),
   finishMicrosoftLogin: () => core.finishMicrosoftLogin(),
   cancelMicrosoftLogin: () => core.cancelMicrosoftLogin(),
+  setSkinFromUsername: (id, name) => core.setSkinFromUsername(id, name),
+  setSkinModel: (id, model) => core.setSkinModel(id, model),
+  resetSkin: (id) => core.resetSkin(id),
+  pickSkinFile: async (id, model) => {
+    const res = await dialog.showOpenDialog(win, { title: 'Choose a skin', properties: ['openFile'], filters: [{ name: 'Skin (PNG)', extensions: ['png'] }] });
+    return res.canceled ? null : core.setSkinFromFile(id, res.filePaths[0], model);
+  },
+  setSkinFromFile: (id, file, model) => core.setSkinFromFile(id, file, model),
+  listServers: () => core.listServers(),
+  pingServer: (address) => core.pingServer(address),
+  addServer: (server) => core.addServer(server),
+  removeServer: (address) => core.removeServer(address),
   removeAccount: (id) => core.removeAccount(id),
   selectAccount: (id) => core.selectAccount(id),
   listVersions: () => core.listVersions(),
@@ -68,8 +80,8 @@ const api = {
   deleteInstance: (id) => core.deleteInstance(id),
   openInstanceFolder: (id) => shell.openPath(core.instanceDir(id)),
   openDataFolder: () => shell.openPath(core.dataDir),
-  launch: (id) => {
-    core.launch(id); // runs in the background; progress arrives as events
+  launch: (id, options) => {
+    core.launch(id, options); // runs in the background; progress arrives as events
   },
   kill: (id) => core.kill(id),
   getLogs: (id) => core.getLogs(id),
