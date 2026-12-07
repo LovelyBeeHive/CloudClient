@@ -166,7 +166,7 @@ class Minecraft {
   }
 
   /** Build the full java argument list. */
-  buildArguments({ version, classpath, nativesDir, legacyAssetsDir, gameDir, account, accessToken = '0', userType = 'legacy', memory }) {
+  buildArguments({ version, classpath, nativesDir, legacyAssetsDir, gameDir, account, accessToken = '0', userType = 'legacy', memory, extraJvm = [] }) {
     const vars = {
       auth_player_name: account.name,
       auth_uuid: account.uuid.replace(/-/g, ''),
@@ -206,6 +206,7 @@ class Minecraft {
       `-Xms${memory.min}M`,
       `-Xmx${memory.max}M`,
       '-Dlog4j2.formatMsgNoLookups=true', // Log4Shell guard for 1.7–1.18
+      ...extraJvm,
       ...jvm.map(fill),
       version.mainClass,
       ...game.map(fill),

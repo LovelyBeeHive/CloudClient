@@ -19,7 +19,28 @@ const ms = require('./microsoft');
 const content = require('./content');
 const { listWorlds } = require('./worlds');
 
-const DEFAULT_SETTINGS = { minMemory: 512, maxMemory: 4096, javaPath: '', azureClientId: '' };
+const DEFAULT_SETTINGS = { minMemory: 512, maxMemory: 4096, javaPath: '', azureClientId: '', optimizeJava: true };
+
+// "Boost FPS": well-known Fabric performance mods. Ones not out yet for a version are skipped.
+const PERFORMANCE_MODS = [
+  ['sodium', 'Sodium', 'much faster rendering'],
+  ['lithium', 'Lithium', 'faster game logic'],
+  ['ferrite-core', 'FerriteCore', 'less memory use'],
+  ['entityculling', 'EntityCulling', 'skips mobs and chests you can’t see'],
+  ['immediatelyfast', 'ImmediatelyFast', 'faster text, HUD and maps'],
+  ['modernfix', 'ModernFix', 'faster loading and less memory'],
+];
+
+// Garbage collector tuning for a game client: short, frequent pauses instead of long stutters.
+// Works on every Java that Minecraft uses (8 and newer).
+const OPTIMIZED_JVM_FLAGS = [
+  '-XX:+UnlockExperimentalVMOptions',
+  '-XX:+UseG1GC',
+  '-XX:G1NewSizePercent=20',
+  '-XX:G1ReservePercent=20',
+  '-XX:MaxGCPauseMillis=50',
+  '-XX:G1HeapRegionSize=32M',
+];
 const MAX_LOG_LINES = 5000;
 
 class CloudCore extends EventEmitter {
@@ -306,6 +327,7 @@ class CloudCore extends EventEmitter {
         accessToken: auth.accessToken,
         userType: auth.userType,
         memory: { min: settings.minMemory, max: settings.maxMemory },
+        extraJvm: settings.optimizeJava ? OPTIMIZED_JVM_FLAGS : [],
       });
 
       progress('Starting game', 0, 0);
@@ -528,6 +550,32 @@ class CloudCore extends EventEmitter {
     // The project the player clicked first, then what it pulled in.
     added.sort((a, b) => (b.projectId === projectId || b.slug === projectId) - (a.projectId === projectId || a.slug === projectId));
     return added;
+  }
+
+  /** Install the performance mod pack. Returns what was added and what had no version yet. */
+  async boostInstance(instanceId) {
+    const meta = await this.getInstance(instanceId);
+    if (meta.loader !== 'fabric') throw new Error('FPS boost needs a Fabric instance.');
+    const dir = this.instanceDir(instanceId);
+    const cache = await this.contentCache(instanceId);
+    const installed = new Set(await this.installedProjects(instanceId));
+    const added = [];
+    const unavailable = [];
+    let alreadyHad = 0;
+    try {
+      for (const [slug, title] of PERFORMANCE_MODS) {
+        const before = added.length;
+        try {
+          await installProject(path.join(dir, 'mods'), slug, { gameVersion: meta.gameVersion, loaders: [meta.loader], installed, cache }, added);
+          if (added.length === before) alreadyHad++;
+        } catch {
+          unavailable.push(title);
+        }
+      }
+    } finally {
+      await this.saveContentCache(instanceId, cache);
+    }
+    return { added, unavailable, alreadyHad };
   }
 
   // ---------- worlds & files ----------

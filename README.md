@@ -14,6 +14,7 @@ Separate instances, one-click mods, resource packs and shaders from Modrinth, an
 
 - **Instances.** Each one is its own Minecraft install with its own version, mods, packs and worlds. Vanilla (any version, including snapshots) and Fabric.
 - **Mods, resource packs and shaders** from [Modrinth], installed in one click. Required dependencies come along automatically, and picking a shader also installs Iris.
+- **Boost FPS in one click.** Installs Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast and ModernFix (whichever are out for your version). Every game also launches with tuned Java settings that cut down on stutter.
 - **One page per instance** with Content, Files, Worlds and Logs tabs.
 - **Updates in one click.** CloudClient recognises every file, including ones you drop in yourself, and shows when a newer version is out.
 - **Turn things on and off** without deleting them, or select several and update, disable or remove them together.

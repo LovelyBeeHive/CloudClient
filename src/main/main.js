@@ -89,6 +89,7 @@ const api = {
   searchProjects: (opts) => core.searchProjects(opts),
   installedProjects: (id) => core.installedProjects(id),
   installProject: (id, projectId, type) => core.installProject(id, projectId, type),
+  boostInstance: (id) => core.boostInstance(id),
   listWorlds: (id) => core.listWorlds(id),
   deleteWorld: (id, folder) => core.deleteWorld(id, folder),
   openWorldFolder: (id, folder) => shell.openPath(core.safePath(id, path.join('saves', path.basename(folder)))),

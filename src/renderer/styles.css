@@ -500,3 +500,4 @@ select.input.sort-select { flex: none; width: 170px; height: 34px; padding: 0 30
 .quick-inst[data-tip]:hover::after { content: attr(data-tip); position: absolute; left: 52px; top: 50%; transform: translateY(-50%); padding: 6px 10px; border-radius: 8px; background: var(--surface-solid); border: 1px solid var(--line-strong); color: var(--text); font-size: 12.5px; font-weight: 650; white-space: nowrap; pointer-events: none; z-index: 50; box-shadow: var(--shadow); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 .chip { white-space: nowrap; }
+[hidden] { display: none !important; }

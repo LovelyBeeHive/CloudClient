@@ -550,6 +550,7 @@ function renderContentBody() {
       <p class="sub">${inst?.loader === 'vanilla' ? 'Vanilla instances can use resource packs. Create a Fabric instance for mods and shaders.' : 'Browse Modrinth for mods, resource packs and shaders, or drop files here.'}</p>
       <div class="row" style="justify-content:center;gap:10px;margin-top:20px">
         <button class="btn primary" data-browse="${esc(c.instanceId)}">${icon('compass')} Browse content</button>
+        ${inst?.loader === 'fabric' ? `<button class="btn" data-action="boost">${icon('zap')} Boost FPS</button>` : ''}
         <button class="btn" data-action="upload">${icon('upload')} Upload files</button></div></div>`;
     return;
   }
@@ -634,6 +635,24 @@ function reportAdded(res) {
   if (res.skipped.length) toast(`Skipped ${res.skipped.join(', ')}: not a .jar or .zip`, 'error');
   S.content.updatesChecked = false;
   loadContent({ checkUpdates: true });
+}
+
+const boosting = new Set();
+async function boostFps(id) {
+  if (boosting.has(id)) return;
+  boosting.add(id);
+  toast('Installing FPS mods…');
+  const res = await safe(() => cloud.boostInstance(id));
+  boosting.delete(id);
+  if (!res) return;
+  const names = res.added.map((m) => m.title);
+  if (names.length) toast(`FPS boost: added ${names.join(', ')}`, 'success');
+  else toast(res.alreadyHad ? 'FPS boost is already installed.' : 'No FPS mods are out for this version yet.');
+  if (res.unavailable.length) toast(`Not out for this version yet: ${res.unavailable.join(', ')}`);
+  if (S.content?.instanceId === id) {
+    S.content.updatesChecked = false;
+    loadContent({ checkUpdates: true });
+  }
 }
 
 async function contentAction(kind, ids) {
@@ -974,6 +993,10 @@ async function renderSettings() {
       <div class="field"><label>Custom Java path</label>
         <input class="input" id="java-path" placeholder="Automatic (recommended)" value="${esc(s.javaPath)}">
         <div class="hint">Leave empty and CloudClient downloads the right Java for each Minecraft version.</div></div>
+      <div class="field"><div class="row" style="justify-content:space-between;gap:16px">
+        <div><label style="margin:0">Optimized Java settings</label>
+          <div class="hint">Tunes Java's memory cleanup for games, which cuts down on lag spikes and stutter.</div></div>
+        <button class="switch ${s.optimizeJava ? 'on' : ''}" id="opt-java" title="Optimized Java settings"></button></div></div>
     </div>
 
     <div class="row" style="margin-top:16px"><button class="btn primary" data-action="save-settings">${icon('check')} Save settings</button></div>
@@ -986,6 +1009,7 @@ async function renderSettings() {
     <div class="settings-section"><div class="ico">${icon('info')}</div><div><h2>About</h2></div></div>
     <div class="card form"><div class="row" style="gap:16px">${LOGO.replace('class="logo"', 'style="width:52px;height:52px"')}
       <div><div style="font-weight:750;font-size:16px">CloudClient 0.1.0</div><div class="sub">Mods from Modrinth · Fabric by FabricMC. Not affiliated with Mojang or Microsoft.</div></div></div></div>`;
+  $('#opt-java').onclick = (e) => (e.stopPropagation(), e.currentTarget.classList.toggle('on'));
   $('#max-mem').addEventListener('input', (e) => ($('#mem-val').textContent = `${(e.target.value / 1024).toFixed(1)} GB`));
 }
 
@@ -1118,7 +1142,8 @@ async function openNewInstance() {
      <div class="form">
        <div class="field"><label>Name</label><input class="input" id="ni-name" maxlength="40" placeholder="My world"></div>
        <div class="field"><label>Loader</label><div class="seg" id="ni-loader"><button data-l="vanilla" class="active">Vanilla</button><button data-l="fabric">Fabric</button></div>
-         <div class="hint" id="ni-hint">Minecraft exactly as Mojang made it.</div></div>
+         <div class="hint" id="ni-hint">Minecraft exactly as Mojang made it. Pick Fabric to boost FPS.</div>
+         <label class="checkbox" id="ni-boost-row" style="margin-top:10px" hidden><input type="checkbox" id="ni-boost" checked> ${icon('zap', 'inline-ic')} Boost FPS: install Sodium, Lithium and other performance mods</label></div>
        <div class="field"><label>Game version</label><select class="input" id="ni-version"><option>Loading…</option></select>
          <label class="checkbox" style="margin-top:10px"><input type="checkbox" id="ni-snap"> Show snapshots</label></div>
        <div class="error-text" id="ni-err"></div>
@@ -1141,7 +1166,8 @@ async function openNewInstance() {
         if (!l) return;
         form.loader = l;
         m.querySelectorAll('#ni-loader button').forEach((b) => b.classList.toggle('active', b.dataset.l === l));
-        $('#ni-hint', m).textContent = l === 'fabric' ? 'Lightweight mod loader. Add mods from the Discover page.' : 'Minecraft exactly as Mojang made it.';
+        $('#ni-hint', m).textContent = l === 'fabric' ? 'Lightweight mod loader. Add mods from the Discover page.' : 'Minecraft exactly as Mojang made it. Pick Fabric to boost FPS.';
+        $('#ni-boost-row', m).hidden = l !== 'fabric';
         if (l === 'fabric' && !fabricSet) {
           select.innerHTML = '<option>Loading…</option>';
           fabricSet = new Set((await safe(() => cloud.fabricGameVersions())) || []);
@@ -1159,10 +1185,13 @@ async function openNewInstance() {
         btn.innerHTML = '<div class="spinner"></div> Creating…';
         try {
           const inst = await cloud.createInstance({ name: $('#ni-name', m).value, version: form.version, loader: form.loader });
+          const boost = form.loader === 'fabric' && $('#ni-boost', m).checked;
           closeModal();
           await refreshInstances();
+          renderShell();
           navigate('instance', { instanceId: inst.id, instanceTab: 'content' });
           toast(`Created ${inst.name}`, 'success');
+          if (boost) boostFps(inst.id);
         } catch (err) {
           $('#ni-err', m).textContent = cleanError(err);
           btn.disabled = false;
@@ -1285,6 +1314,7 @@ document.addEventListener('click', async (e) => {
     const inst = getInst(S.instanceId);
     return openMenu(t, [
       { label: `Open folder`, icon: 'folder', run: () => cloud.openInstanceFolder(inst.id) },
+      ...(inst.loader === 'fabric' ? [{ label: 'Boost FPS', icon: 'zap', run: () => boostFps(inst.id) }] : []),
       { label: 'Instance settings', icon: 'gear', run: () => ((S.instanceTab = 'options'), render()) },
       '-',
       { label: 'Delete instance', icon: 'trash', danger: true, run: () => deleteInstanceFlow(inst) },
@@ -1328,6 +1358,7 @@ document.addEventListener('click', async (e) => {
     case 'open-folder': return cloud.openInstanceFolder(S.instanceId);
     case 'open-subfolder': return cloud.openSubfolder(S.instanceId, S.filesPath || '');
     case 'open-data': return cloud.openDataFolder();
+    case 'boost': return boostFps(S.instanceId);
     case 'upload': return reportAdded(await safe(() => cloud.pickContentFiles(S.instanceId)));
     case 'refresh-content': return (S.content.updatesChecked = false), loadContent({ checkUpdates: true });
     case 'update-all': return contentAction('update', S.content.items.filter((i) => i.update).map((i) => i.id));
@@ -1341,7 +1372,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'delete-instance': return deleteInstanceFlow(getInst(S.instanceId));
     case 'save-settings': {
-      const saved = await safe(() => cloud.setSettings({ maxMemory: Number($('#max-mem').value), javaPath: $('#java-path').value.trim() }));
+      const saved = await safe(() => cloud.setSettings({ maxMemory: Number($('#max-mem').value), javaPath: $('#java-path').value.trim(), optimizeJava: $('#opt-java').classList.contains('on') }));
       if (saved) toast('Settings saved', 'success');
       return;
     }

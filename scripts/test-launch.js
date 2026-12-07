@@ -1,5 +1,5 @@
 // End-to-end check without the UI:
-//   node scripts/test-launch.js [version] [vanilla|fabric]
+//   node scripts/test-launch.js [version] [vanilla|fabric] [boost]
 // Creates a throwaway instance and account, launches the game, waits until it
 // has loaded its resources, closes it, and cleans up. Game files stay cached.
 const os = require('os');
@@ -8,6 +8,7 @@ const { CloudCore } = require('../src/core');
 
 const version = process.argv[2] || 'latest';
 const loader = process.argv[3] || 'vanilla';
+const boost = process.argv[4] === 'boost';
 
 function dataDir() {
   if (process.platform === 'darwin') return path.join(os.homedir(), 'Library/Application Support/CloudClient');
@@ -37,6 +38,12 @@ function dataDir() {
     if (loader === 'fabric') {
       const added = await core.installProject(instance.id, 'modmenu', 'mod');
       console.log('Installed mods:', added.map((m) => `${m.title} ${m.versionNumber}`).join(', '));
+      if (boost) {
+        const res = await core.boostInstance(instance.id);
+        console.log('FPS boost added:', res.added.map((m) => m.title).join(', ') || 'nothing', '| not out yet:', res.unavailable.join(', ') || 'none');
+        const again = await core.boostInstance(instance.id);
+        console.log('Boost again: added', again.added.length, '| already had', again.alreadyHad);
+      }
     }
 
     result = await new Promise((resolve) => {
@@ -46,7 +53,7 @@ function dataDir() {
           clearTimeout(timer);
           resolve(`game loaded: "${line.trim().slice(0, 120)}"`);
         }
-        if (/Exception|ERROR|\[CloudClient\]/.test(line)) console.log('  log>', line.slice(0, 200));
+        if (/Exception|ERROR|\[CloudClient\]|Unrecognized VM option|Could not create the Java/.test(line)) console.log('  log>', line.slice(0, 200));
       });
       core.on('state', ({ state, message, code }) => {
         console.log(`state: ${state}${message ? ` (${message})` : ''}${code != null ? ` code ${code}` : ''}`);

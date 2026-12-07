@@ -10,7 +10,7 @@ const methods = [
   'openInstanceFolder', 'openDataFolder',
   'launch', 'kill', 'getLogs',
   'listContent', 'updateContent', 'setContentEnabled', 'removeContent', 'addContentFiles', 'pickContentFiles',
-  'searchProjects', 'installedProjects', 'installProject',
+  'searchProjects', 'installedProjects', 'installProject', 'boostInstance',
   'listWorlds', 'deleteWorld', 'openWorldFolder', 'listFiles', 'showFile', 'openSubfolder', 'showContentFile',
   'openExternal',
 ];
