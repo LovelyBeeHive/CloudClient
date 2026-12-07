@@ -1,0 +1,17 @@
+{
+  "name": "cloudclient",
+  "productName": "CloudClient",
+  "version": "0.1.0",
+  "description": "A Minecraft launcher inspired by the Modrinth App",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test:launch": "node scripts/test-launch.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}
