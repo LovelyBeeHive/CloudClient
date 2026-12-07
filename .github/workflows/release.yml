@@ -11,7 +11,20 @@ permissions:
   contents: write
 
 jobs:
+  # Make the release first, so the Mac and Windows builds upload into the same one
+  # instead of each creating their own.
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the release if it doesn't exist yet
+        run: gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "CloudClient ${TAG#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+
   build:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
