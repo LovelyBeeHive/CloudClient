@@ -2,16 +2,80 @@
   "name": "cloudclient",
   "productName": "CloudClient",
   "version": "0.1.0",
-  "description": "A Minecraft launcher inspired by the Modrinth App",
+  "description": "A clean, fast Minecraft: Java Edition launcher",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test:launch": "node scripts/test-launch.js"
+    "test:launch": "node scripts/test-launch.js",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist": "electron-builder --mac --win"
   },
   "dependencies": {
     "adm-zip": "^0.5.16"
   },
   "devDependencies": {
-    "electron": "^45.6.1"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "LovelyBeeHive",
+  "homepage": "https://github.com/LovelyBeeHive/CloudClient",
+  "build": {
+    "appId": "com.lovelybeehive.cloudclient",
+    "productName": "CloudClient",
+    "copyright": "CloudClient is not affiliated with Mojang or Microsoft.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "partners.json",
+      "package.json"
+    ],
+    "artifactName": "${productName}-${os}-${arch}.${ext}",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.games",
+      "icon": "build/icon.png",
+      "identity": null
+    },
+    "dmg": {
+      "title": "CloudClient ${version}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "CloudClient",
+      "artifactName": "${productName}-Setup.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "LovelyBeeHive",
+      "repo": "CloudClient",
+      "releaseType": "release"
+    },
+    "afterPack": "scripts/after-pack.js"
   }
 }

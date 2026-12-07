@@ -10,6 +10,23 @@ Separate instances, one-click mods, resource packs and shaders from Modrinth, yo
 
 </div>
 
+## Download
+
+| | |
+|---|---|
+| 🍎 **Mac** (Apple Silicon: M1 and newer) | [CloudClient-mac-arm64.dmg](https://github.com/LovelyBeeHive/CloudClient/releases/latest/download/CloudClient-mac-arm64.dmg) |
+| 🍎 **Mac** (Intel) | [CloudClient-mac-x64.dmg](https://github.com/LovelyBeeHive/CloudClient/releases/latest/download/CloudClient-mac-x64.dmg) |
+| 🪟 **Windows** 10 and 11 | [CloudClient-Setup.exe](https://github.com/LovelyBeeHive/CloudClient/releases/latest/download/CloudClient-Setup.exe) |
+
+Not sure which Mac you have? Apple menu  › About This Mac: "Chip: Apple M…" means Apple Silicon.
+
+**First time opening it.** CloudClient isn't signed with a paid Apple or Microsoft certificate yet, so your computer asks once:
+
+- **Mac:** open the `.dmg` and drag CloudClient into Applications, then open it. When macOS says it can't check the app, go to **System Settings › Privacy & Security**, scroll down and press **Open Anyway**.
+- **Windows:** if SmartScreen says "Windows protected your PC", press **More info › Run anyway**.
+
+All versions are on the [Releases page](https://github.com/LovelyBeeHive/CloudClient/releases).
+
 ## Features
 
 - **Instances.** Each one is its own Minecraft install with its own version, mods, packs and worlds. Vanilla (any version, including snapshots) and Fabric.
@@ -41,7 +58,7 @@ Separate instances, one-click mods, resource packs and shaders from Modrinth, yo
 - **Microsoft accounts:** coming soon. CloudClient is waiting for Mojang to approve it for Microsoft sign-in.
 - **Skins** on offline accounts are stored on your computer only.
 
-## Run it from source
+## Run it from source (for developers)
 
 You need [Node.js](https://nodejs.org) 20 or newer.
 
@@ -51,6 +68,8 @@ cd CloudClient
 npm install
 npm start
 ```
+
+Build the installers yourself with `npm run dist:mac` or `npm run dist:win` (they land in `dist/`). Pushing a version tag such as `v0.1.0` makes GitHub build both and publish a release.
 
 End-to-end test without the UI (installs a version, launches the game, closes it and cleans up):
 
