@@ -23,7 +23,8 @@ Not sure which Mac you have? Apple menu  › About This Mac: "Chip: Apple M…" 
 **First time opening it.** CloudClient isn't signed with a paid Apple or Microsoft certificate yet, so your computer asks once:
 
 - **Mac:** open the `.dmg` and drag CloudClient into Applications, then open it. When macOS says it can't check the app, go to **System Settings › Privacy & Security**, scroll down and press **Open Anyway**.
-- **Windows:** if SmartScreen says "Windows protected your PC", press **More info › Run anyway**.
+- **Windows:** if SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**.
+- **Windows 11 with Smart App Control:** if it says "Smart App Control blocked an app that may be unsafe", there is no way to run CloudClient yet. Smart App Control blocks every unsigned app. A signed Windows installer is on the way. We don't recommend turning Smart App Control off for this, since on many PCs it can't be turned back on without resetting Windows.
 
 All versions are on the [Releases page](https://github.com/LovelyBeeHive/CloudClient/releases). See the [Code signing policy](#code-signing-policy).
 
