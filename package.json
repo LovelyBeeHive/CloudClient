@@ -19,6 +19,7 @@
     "electron-builder": "^26.18.0"
   },
   "author": "LovelyBeeHive",
+  "license": "MIT",
   "homepage": "https://github.com/LovelyBeeHive/CloudClient",
   "build": {
     "appId": "com.lovelybeehive.cloudclient",

@@ -25,7 +25,7 @@ Not sure which Mac you have? Apple menu  › About This Mac: "Chip: Apple M…" 
 - **Mac:** open the `.dmg` and drag CloudClient into Applications, then open it. When macOS says it can't check the app, go to **System Settings › Privacy & Security**, scroll down and press **Open Anyway**.
 - **Windows:** if SmartScreen says "Windows protected your PC", press **More info › Run anyway**.
 
-All versions are on the [Releases page](https://github.com/LovelyBeeHive/CloudClient/releases).
+All versions are on the [Releases page](https://github.com/LovelyBeeHive/CloudClient/releases). See the [Code signing policy](#code-signing-policy).
 
 ## Features
 
@@ -91,9 +91,24 @@ Game data lives in `~/Library/Application Support/CloudClient` on macOS and `%AP
 
 CloudClient only talks to Mojang (game files), Fabric (mod loader), Modrinth (mods and packs), the servers you list (to show their status), GitHub (the partner server list) and, once enabled, Microsoft (sign-in). It has no analytics and no accounts of its own. Sign-in tokens are encrypted with your system keychain and stay on your computer.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Windows installers are built from this repository's source by [GitHub Actions](.github/workflows/release.yml), and each release is approved by hand before it is signed.
+
+- Committers and reviewers: [LovelyBeeHive](https://github.com/LovelyBeeHive)
+- Approvers: [LovelyBeeHive](https://github.com/LovelyBeeHive)
+
+Changes from anyone outside this team (for example pull requests) are reviewed by a team member before they are merged.
+
+Privacy policy: see [Privacy](#privacy). CloudClient only contacts the services listed there, to do what you ask it to (download the game, install mods, sign in, show server status), and it sends no analytics.
+
 ## Credits
 
 Mods and packs from [Modrinth]. Mod loader by [FabricMC](https://fabricmc.net).
+
+CloudClient is open source under the [MIT License](LICENSE).
 
 CloudClient is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
