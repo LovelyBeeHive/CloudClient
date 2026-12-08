@@ -1,0 +1,29 @@
+# Builds the Microsoft Store package (CloudClient-Store.appx).
+# Start it from the Actions tab ("Store package" -> Run workflow), then download
+# the file from the run's Artifacts and upload it in Partner Center.
+# Microsoft signs Store packages itself, so this build is left unsigned.
+name: Store package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  appx:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the Store package
+        run: npm run dist:store
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CloudClient-Store
+          path: dist/*.appx
+          if-no-files-found: error

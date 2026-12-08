@@ -9,7 +9,8 @@
     "test:launch": "node scripts/test-launch.js",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
-    "dist": "electron-builder --mac --win"
+    "dist": "electron-builder --mac --win",
+    "dist:store": "electron-builder --win appx --x64 --publish never"
   },
   "dependencies": {
     "adm-zip": "^0.5.16"
@@ -70,6 +71,16 @@
       "createDesktopShortcut": true,
       "shortcutName": "CloudClient",
       "artifactName": "${productName}-Setup.${ext}"
+    },
+    "appx": {
+      "identityName": "CloudClients.CloudClient",
+      "publisher": "CN=7E7D638B-186D-4C79-97A1-FD60DADE5EB8",
+      "publisherDisplayName": "CloudClients",
+      "applicationId": "CloudClient",
+      "displayName": "CloudClient",
+      "backgroundColor": "transparent",
+      "languages": ["en-US"],
+      "artifactName": "${productName}-Store.${ext}"
     },
     "publish": {
       "provider": "github",
